@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🐢 TMNT Runner</title>
+<style>
+body {
+  margin: 0;
+  font-family: Arial, sans-serif;
+  background: #0b0b0b;
+  color: #fff;
+  text-align: center;
+
+}
+h1 { margin-top: 20px; }
+button {
+  background: #16a085;
+  border: none;
+  color: white;
+  padding: 10px 20px;
+  margin: 5px;
+  font-size: 16px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: 0.2s;
+}
+button:hover { background: #1abc9c; }
+.auth-screen, .game-screen, .modal, .select-screen {
+  display: none;
+}
+.active { display: block; }
+.auth-container {
+  margin-top: 100px;
+}
+input {
+  display: block;
+  margin: 10px auto;
+  padding: 10px;
+  border-radius: 6px;
+  border: none;
+  width: 80%;
+  max-width: 300px;
+}
+.error-message {
+  color: #ff5555;
+  font-size: 14px;
+  margin-top: 4px;
+}
+canvas {
+  background: #111;
+  display: block;
+  margin: 30px auto;
+  border: 3px solid #16a085;
+  border-radius: 10px;
+}
+.modal {
+  position: fixed;
+  top: 0; left: 0;
+  width: 100%; height: 100%;
+  background: rgba(0,0,0,0.8);
+  justify-content: center;
+  align-items: center;
+}
+.modal-content {
+  background: #222;
+  padding: 20px;
+  border-radius: 12px;
+  width: 300px;
+}
+.close {
+  float: right;
+  cursor: pointer;
+  color: #aaa;
+}
+.close:hover { color: #fff; }
+
+.turtle-option {
+  display: inline-block;
+  margin: 15px;
+  padding: 15px;
+  border-radius: 10px;
+  background: #222;
+  cursor: pointer;
+  width: 130px;
+  transition: 0.3s;
+}
+.turtle-option:hover { background: #333; transform: scale(1.05); }
+.turtle-color {
+  width: 60px;
+  height: 10px;
+  margin: 8px auto;
+  border-radius: 5px;
+}
+.selected {
+  border: 3px solid #1abc9c;
+}
+</style>
+</head>
+<body>
+
+<!-- Pantalla de login / registro -->
+<div id="authScreen" class="auth-screen active">
+  <div class="auth-container">
+    <h1>🐢 Tortugas Ninja Runner 🐢</h1>
+    <p>¡Go Ninja, Go!</p>
+
+    <div id="loginForm">
+      <h2>Iniciar Sesión</h2>
+      <input type="text" id="loginUsername" placeholder="Usuario">
+      <input type="password" id="loginPassword" placeholder="Contraseña">
+      <button onclick="loginUser()">Entrar</button>
+      <p>¿No tienes cuenta? <a href="#" onclick="showRegister()">Regístrate</a></p>
+      <div id="loginError" class="error-message"></div>
+    </div>
+
+    <div id="registerForm" style="display:none;">
+      <h2>Registrarse</h2>
+      <input type="text" id="regUsername" placeholder="Usuario">
+      <input type="email" id="regEmail" placeholder="Correo electrónico">
+      <input type="password" id="regPassword" placeholder="Contraseña (mínimo 6 caracteres)">
+      <button onclick="registerUser()">Registrarse</button>
+      <p>¿Ya tienes cuenta? <a href="#" onclick="showLogin()">Inicia sesión</a></p>
+      <div id="registerError" class="error-message"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Menú de selección de tortuga -->
+<div id="selectScreen" class="select-screen">
+  <h2>Selecciona tu Tortuga Ninja</h2>
+  <div id="turtleSelection">
+    <div class="turtle-option" onclick="selectTurtle('leonardo')">
+      <h3>Leonardo</h3>
+      <div class="turtle-color" style="background:#1e90ff;"></div>
+    </div>
+    <div class="turtle-option" onclick="selectTurtle('raphael')">
+      <h3>Raphael</h3>
+      <div class="turtle-color" style="background:#ff0000;"></div>
+    </div>
+    <div class="turtle-option" onclick="selectTurtle('donatello')">
+      <h3>Donatello</h3>
+      <div class="turtle-color" style="background:#9370db;"></div>
+    </div>
+    <div class="turtle-option" onclick="selectTurtle('michelangelo')">
+      <h3>Michelangelo</h3>
+      <div class="turtle-color" style="background:#ff7300;"></div>
+    </div>
+  </div>
+  <button id="confirmTurtle" disabled onclick="confirmTurtle()">Confirmar selección</button>
+</div>
+
+<!-- Pantalla del juego -->
+<div id="gameScreen" class="game-screen">
+  <h2>Bienvenido, <span id="playerName"></span></h2>
+  <h3>🐢 Jugando con <span id="selectedTurtleName"></span></h3>
+  <button onclick="startGame()">🎮 Iniciar juego</button>
+  <button onclick="openLeaderboard()">🏆 Ver puntuaciones</button>
+  <canvas id="gameCanvas" width="600" height="400"></canvas>
+</div>
+
+<!-- Modal de puntuaciones -->
+<div id="leaderboardModal" class="modal">
+  <div class="modal-content">
+    <span class="close" onclick="closeLeaderboard()">×</span>
+    <h3>🏆 Top 10 Jugadores</h3>
+    <div id="leaderboardList"></div>
+  </div>
+</div>
+
+<script>
+window.onload = function() {
+  let currentUser = null;
+  let selectedTurtle = null;
+  let users = JSON.parse(localStorage.getItem('tmntUsers')) || [];
+  let canvas, ctx;
+  let player, obstacles = [], score = 0, running = false, lastTime = 0, spawnTimer = 0;
+  let speed = 0.35;
+
+  const turtles = {
+    leonardo: { name:'Leonardo', bandana:'#1e90ff' },
+    raphael: { name:'Raphael', bandana:'#ff0000' },
+    donatello: { name:'Donatello', bandana:'#9370db' },
+    michelangelo: { name:'Michelangelo', bandana:'#ff7300' }
+  };
+
+  // ==== Registro / Login ====
+  window.showRegister = function(){
+    document.getElementById('loginForm').style.display='none';
+    document.getElementById('registerForm').style.display='block';
+  }
+  window.showLogin = function(){
+    document.getElementById('registerForm').style.display='none';
+    document.getElementById('loginForm').style.display='block';
+  }
+
+  function saveUsers(){ localStorage.setItem('tmntUsers', JSON.stringify(users)); }
+
+  window.registerUser = function(){
+    const u=document.getElementById('regUsername').value.trim();
+    const e=document.getElementById('regEmail').value.trim();
+    const p=document.getElementById('regPassword').value.trim();
+    if(!u||!e||!p){ document.getElementById('registerError').textContent='❌ Completa todos los campos'; return; }
+    if(p.length<6){ document.getElementById('registerError').textContent='❌ Contraseña mínima de 6 caracteres'; return; }
+    if(users.find(x=>x.username===u)){ document.getElementById('registerError').textContent='❌ Usuario ya existe'; return; }
+    users.push({username:u,email:e,password:p,bestScore:0});
+    saveUsers();
+    alert('✅ Registro exitoso. Ahora inicia sesión.');
+    showLogin();
+  }
+
+  window.loginUser = function(){
+    const u=document.getElementById('loginUsername').value.trim();
+    const p=document.getElementById('loginPassword').value.trim();
+    const user = users.find(x=>x.username===u && x.password===p);
+    if(!user){ document.getElementById('loginError').textContent='❌ Usuario o contraseña incorrecta'; return; }
+    currentUser = users.indexOf(user);
+    document.getElementById('playerName').textContent = u;
+    document.getElementById('authScreen').classList.remove('active');
+    document.getElementById('selectScreen').classList.add('active');
+  }
+
+  // ==== Selección de tortuga ====
+  window.selectTurtle = function(name){
+    selectedTurtle = turtles[name];
+    document.querySelectorAll('.turtle-option').forEach(div=>div.classList.remove('selected'));
+    event.currentTarget.classList.add('selected');
+    document.getElementById('confirmTurtle').disabled = false;
+  }
+
+  window.confirmTurtle = function(){
+    if(!selectedTurtle) return;
+    document.getElementById('selectedTurtleName').textContent = selectedTurtle.name;
+    document.getElementById('selectScreen').classList.remove('active');
+    document.getElementById('gameScreen').classList.add('active');
+  }
+
+  // ==== Leaderboard ====
+  window.openLeaderboard = function(){
+    const div=document.getElementById('leaderboardList');
+    div.innerHTML='';
+    let sorted=[...users].sort((a,b)=>b.bestScore-a.bestScore).slice(0,10);
+    sorted.forEach((u,i)=>{
+      div.innerHTML += `<p>${i+1}. ${u.username} - ${u.bestScore} pts</p>`;
+    });
+    document.getElementById('leaderboardModal').style.display='flex';
+  }
+  window.closeLeaderboard = function(){ document.getElementById('leaderboardModal').style.display='none'; }
+
+  // ==== Juego ====
+  window.startGame = function(){
+    canvas=document.getElementById('gameCanvas');
+    ctx=canvas.getContext('2d');
+    player={
+      x:50,y:350,width:50,height:50,vy:0,
+      gravity:0.0018,jump:-0.6,onGround:true,
+      color:'#2ecc71',bandana:selectedTurtle ? selectedTurtle.bandana : '#ff7300'
+    };
+    obstacles=[];score=0;running=true;lastTime=performance.now();spawnTimer=0;
+    requestAnimationFrame(loop);
+  }
+
+  function jump(){ if(player.onGround && running){ player.vy=player.jump; player.onGround=false; } }
+  document.addEventListener('keydown',e=>{ if(e.code==='Space'||e.code==='ArrowUp'){ e.preventDefault(); jump(); } });
+
+  function spawnObstacle(){
+    const h=20+Math.random()*40;
+    obstacles.push({x:canvas.width,y:canvas.height-40-h,width:20+Math.random()*30,height:h,color:'#e74c3c'});
+  }
+
+  function collides(a,b){ return a.x<b.x+b.width && a.x+a.width>b.x && a.y<b.y+b.height && a.y+a.height>b.y; }
+
+  function drawGame(){
+    ctx.fillStyle='#111'; ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.fillStyle='#444'; ctx.fillRect(0,canvas.height-40,canvas.width,40);
+    ctx.fillStyle=player.color; ctx.fillRect(player.x,player.y,player.width,player.height);
+    ctx.fillStyle=player.bandana; ctx.fillRect(player.x+5,player.y+5,player.width-10,10);
+    obstacles.forEach(o=>{ ctx.fillStyle=o.color; ctx.fillRect(o.x,o.y,o.width,o.height); });
+    ctx.fillStyle='#fff'; ctx.font='20px Arial'; ctx.textAlign='left';
+    ctx.fillText('Puntaje: '+Math.floor(score),12,28);
+  }
+
+  function gameOver(){
+    alert('💥 Game Over! Puntaje: '+Math.floor(score));
+    if(score>users[currentUser].bestScore){ users[currentUser].bestScore=Math.floor(score); saveUsers(); }
+  }
+
+  function loop(ts){
+    const dt=ts-lastTime; lastTime=ts;
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    if(running){
+      player.vy+=player.gravity*dt;
+      player.y+=player.vy*dt;
+      if(player.y+player.height>=canvas.height-40){ player.y=canvas.height-40-player.height; player.vy=0; player.onGround=true; }
+      else player.onGround=false;
+      spawnTimer+=dt; if(spawnTimer>1200){ spawnTimer=0; spawnObstacle(); }
+      for(let i=obstacles.length-1;i>=0;i--){
+        obstacles[i].x-=speed*dt;
+        if(obstacles[i].x+obstacles[i].width<0) obstacles.splice(i,1);
+        if(collides(player,obstacles[i])) running=false;
+      }
+      score+=dt*0.02;
+    }
+    drawGame();
+    if(running) requestAnimationFrame(loop);
+    else gameOver();
+  }
+}
+</script>
+
+<script src="jquery-3.7.1.js"></script>
+<script src="api.js"></script>
+<script src="game.js"></script>
+
+</body>
+</html>
+
+
+
